@@ -1,5 +1,5 @@
 import { describeField, noteKeys, showValue, type Difference, type ModelDiff } from './diff.js';
-import type { Absence, Contract, Element, Model, Note, PatternDef, Profile, Relationship, Scenario, Sequence, Tour, TourStep } from './types.js';
+import type { Absence, Contract, Element, Model, Note, PatternDef, Profile, Relationship, Requirement, Scenario, Sequence, Tour, TourStep } from './types.js';
 import { validateModel } from './validate.js';
 import { viewMembers, viewRelationships } from './view.js';
 
@@ -9,6 +9,8 @@ import { viewMembers, viewRelationships } from './view.js';
  * The result is the later version with its tours replaced by one generated tour: an overview,
  * then one step per item that was added, removed or changed. Each step shows the item where the
  * later version draws it. Its scenarios are left out, since the generated tour does not walk them.
+ * Its requirements stay: they are reviewed first, as in any tour, and a requirement that differs is
+ * walked before anything else, since the design rests on it (DECISIONS 86).
  *
  * An element or relationship that is gone is put back, marked `revision: "removed"`, so it is
  * drawn where it was (DECISIONS 48). Anything else that is gone (a contract, a note, a field) is
@@ -27,6 +29,7 @@ const KIND_LABEL: Record<Difference['kind'], string> = {
 	absence: 'absence',
 	pattern: 'proposed pattern',
 	scenario: 'scenario',
+	requirement: 'requirement',
 	sequence: 'sequence',
 	view: 'view',
 	tour: 'tour'
@@ -77,6 +80,7 @@ function was(d: Difference): string {
 	if (d.kind === 'absence') return `It said: ${(d.before as Absence).text}`;
 	if (d.kind === 'note') return `It said: ${(d.before as Note).text}`;
 	if (d.kind === 'scenario') return `It was: ${(d.before as Scenario).title}`;
+	if (d.kind === 'requirement') return `It was: ${(d.before as Requirement).title}`;
 	if (d.kind === 'sequence') return `It was sequence "${(d.before as Sequence).title}".`;
 	return '';
 }
@@ -231,12 +235,20 @@ export function differenceModel(before: Model, later: Model, profile: Profile, d
 				if (note?.id && at?.view && (!note.views || note.views.includes(at.view)) && (at.focus?.length || !on)) return { ...at, notes: [note.id] };
 				return at ?? { view: first };
 			}
+			case 'requirement': {
+				// what meets it now, where the later version draws it
+				const meets = d.change === 'removed' ? [] : after.elements.filter((e) => e.satisfies?.includes(d.id)).map((e) => e.id);
+				return meets.length ? onElements(meets) : { view: first };
+			}
 			default:
 				return { view: first };
 		}
 	};
 
-	const walked = diff.differences.filter((d) => d.kind !== 'model' && d.kind !== 'view' && d.kind !== 'tour');
+	// a requirement that differs comes first: the rest of the design rests on it
+	const walked = diff.differences
+		.filter((d) => d.kind !== 'model' && d.kind !== 'view' && d.kind !== 'tour')
+		.sort((a, b) => Number(b.kind === 'requirement') - Number(a.kind === 'requirement'));
 	const rest = diff.differences.filter((d) => !walked.includes(d));
 	const used = new Set<string>(['overview']);
 	const stepId = (d: Difference) => {

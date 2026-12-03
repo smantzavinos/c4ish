@@ -21,6 +21,8 @@
 		const fam = p ? profile.patternFamilies[p.family] : undefined;
 		return { id: pid, label: p?.label ?? pid, family: fam?.label, colour: p?.colour ?? fam?.colour ?? '#64748b', status: p?.status, catalog: p?.catalog, description: p?.description, code: p?.code };
 	};
+	const reqs = $derived(new Map((scene.model.requirements ?? []).map((r) => [r.id, r])));
+	const satisfies = $derived((node?.el?.satisfies ?? edge?.rel.satisfies ?? []).map((rid) => ({ id: rid, title: reqs.get(rid)?.title ?? '' })));
 	const contract = $derived(edge?.rel.contract ? scene.model.contracts?.find((c) => c.id === edge!.rel.contract) : undefined);
 </script>
 
@@ -139,6 +141,13 @@
 			<h3>Divergence</h3>
 			<p>{typeof r.divergence === 'string' ? r.divergence : `${r.divergence.id}${r.divergence.text ? ` — ${r.divergence.text}` : ''}`}</p>
 		{/if}
+	{/if}
+
+	{#if satisfies.length}
+		<h3>Meets requirements</h3>
+		<ul class="meets">
+			{#each satisfies as r (r.id)}<li><strong>{r.id}</strong> {r.title}</li>{/each}
+		</ul>
 	{/if}
 
 	{#if notes.length}

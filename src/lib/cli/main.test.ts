@@ -90,6 +90,10 @@ describe('c4ish export', () => {
 		expect(flowData.flow).toBe('write-pin');
 		expect(flowData.tour).toBeUndefined();
 
+		// the generated requirements step can be linked to like any other
+		const reqData = extractData(c4ish(['export', model, '--step', 'requirements', '--out', '-'], { C4ISH_VIEWER_DIR: viewerDir }));
+		expect(reqData.step).toBe('requirements');
+
 		// rejects unknown view / sequence / tour / step and conflicting initial-state flags
 		expect(() => c4ish(['export', model, '--view', 'nope', '--out', '-'], { C4ISH_VIEWER_DIR: viewerDir })).toThrow();
 		expect(() => c4ish(['export', model, '--sequence', 'nope', '--out', '-'], { C4ISH_VIEWER_DIR: viewerDir })).toThrow();
